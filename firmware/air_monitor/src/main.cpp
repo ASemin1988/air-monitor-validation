@@ -9,9 +9,9 @@
 #include <MQ135.h>
 
 // ----------------- SETTINGS -----------------
-#define DEBUG 0              // 1 = печать в Serial, 0 = без Serial (TX/RX не мигают)
+#define DEBUG 0              // 1 = print to Serial, 0 = no Serial (TX/RX not blinking)
 const uint8_t ROT = 2;       // 180°
-const uint32_t WARMUP_MS = 120000; // 2 минуты прогрева MQ
+const uint32_t WARMUP_MS = 120000; // 2 minutes of MQ warm-up
 
 // Пины
 #define DHTPIN 2
@@ -106,13 +106,13 @@ void printValueIfChanged(int x, int y, uint8_t size, uint16_t color,
   tft.setCursor(x, y);
   tft.print(newVal);
 
-  // добиваем пробелами хвосты
+  // we finish off the tails with spaces
   int curLen = (int)strlen(newVal);
   for (int i = curLen; i < padToLen; i++) tft.print(' ');
 }
 
 int ppmToPercent(float ppm) {
-  // индикатор по “комнатным” значениям
+  // Indicator based on "room" values
   // 400..2000 -> 0..100
   if (isnan(ppm) || ppm <= 0) return 0;
   ppm = constrain(ppm, 400.0, 2000.0);
@@ -133,7 +133,7 @@ void drawBarIfChanged(int percent, uint16_t color) {
   int fillW = (innerW * percent) / 100;
   if (fillW > 0) tft.fillRect(barX + 1, barY + 1, fillW, 8, color);
 
-  // % справа на строке Level
+  // % on the right side of the Level line
   tft.fillRect(W - 40, barY + 14, 40, 10, ST77XX_BLACK);
   tft.setTextSize(1);
   tft.setTextColor(ST77XX_WHITE, ST77XX_BLACK);
@@ -180,9 +180,8 @@ float smoothExp(float prev, float x, float alpha) {
 }
 
 void cmdSOAK(uint32_t ms) {
-  // минимальная защита от дурака
   if (ms < 1000) ms = 1000;
-  if (ms > 120000) ms = 120000; // максимум 2 минуты
+  if (ms > 120000) ms = 120000;
 
   uint32_t t0 = millis();
   uint32_t loops = 0;
@@ -208,7 +207,6 @@ void cmdSOAK(uint32_t ms) {
 
     loops++;
 
-    // чтобы не забивать Serial, но оставаться отзывчивым:
     String line;
     if (readCommand(line)) handleCommand(line);
   }
@@ -270,7 +268,7 @@ void handleCommand(const String& line) {
   }
 
   if (cmd.startsWith("SOAK")) {
-    // формат: "SOAK 60000"
+    // format: "SOAK 60000"
     int sp = cmd.indexOf(' ');
     if (sp < 0) { Serial.println("ERR SOAK_ARG"); return; }
     uint32_t ms = (uint32_t)cmd.substring(sp + 1).toInt();
@@ -304,9 +302,9 @@ void loop() {
   float h = dht.readHumidity();
   float t = dht.readTemperature();
 
-  // сырой A0 для детекта обрыва/плохого контакта
+  // raw A0 for open/bad contact detection
   int raw = analogRead(MQ_PIN);
-  bool wireBad = (raw < 3 || raw > 1020); // A0 плавает/в край
+  bool wireBad = (raw < 3 || raw > 1020);
 
   float ppm = NAN;
   if (!wireBad) {
@@ -314,7 +312,7 @@ void loop() {
     else                        ppm = mq135.getPPM();
   }
 
-  // WARMUP статус
+  // WARMUP status
   bool warm = (millis() - startMs) < WARMUP_MS;
 
   uint16_t stColor = ST77XX_GREEN;
@@ -333,7 +331,7 @@ void loop() {
 
   setStatusIfChanged(stText, stColor);
 
-  // Сглаживание ppm и процентов (чтобы не прыгало)
+  // Smoothing ppm and percentages (to prevent jumping)
   float ppmShow = ppm;
   if (!isnan(ppmShow) && !wireBad) {
     if (!ppmInit) { ppmSmooth = ppmShow; ppmInit = true; }
@@ -346,7 +344,6 @@ void loop() {
   else pctSmooth = smoothExp(pctSmooth, pct, 0.25f);
   int pctShow = (int)(pctSmooth + 0.5f);
 
-  // строки значений
   char bufT[10], bufH[10], bufC[10];
 
   if (isnan(t)) strcpy(bufT, "ERR");
@@ -364,7 +361,7 @@ void loop() {
     snprintf(bufC, sizeof(bufC), "%d", ip);
   }
 
-  // обновляем только если поменялось
+  // We update only if something has changed.
   printValueIfChanged(X_VALUE, yTemp - 2, 2, ST77XX_WHITE, bufT, ui.temp, sizeof(ui.temp), 6);
   printValueIfChanged(X_VALUE, yHum  - 2, 2, ST77XX_WHITE, bufH, ui.hum,  sizeof(ui.hum),  6);
   printValueIfChanged(X_VALUE, yCO2  - 2, 2, ST77XX_WHITE, bufC, ui.co2,  sizeof(ui.co2),  6);
@@ -374,7 +371,7 @@ void loop() {
   lastT = t;
   lastH = h;
   lastRaw = raw;
-  lastPPM = ppmShow;      // то, что ты показываешь на экране
+  lastPPM = ppmShow;
   lastStatus = stText;
 
 #if DEBUG
